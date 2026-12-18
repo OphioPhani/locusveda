@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env*
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# TypeScript build cache
+*.tsbuildinfo
