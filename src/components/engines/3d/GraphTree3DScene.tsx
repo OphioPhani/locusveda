@@ -56,11 +56,13 @@ export function GraphTree3DScene({
     for (const n of state.nodes) {
       const x = ((n.x - 50) / 100) * 11;
       const y = ((100 - n.y) / 100) * 5.5 + 0.6;
-      const z = n.z ?? 0;
+      const isFocus =
+        frame.activeIndices.includes(n.id) || frame.pivotOrTargetIndices.includes(n.id);
+      const z = (n.z ?? 0) + (isFocus ? 0.45 : 0);
       map[n.id] = new THREE.Vector3(x, y, z);
     }
     return map;
-  }, [state.nodes]);
+  }, [state.nodes, frame.activeIndices, frame.pivotOrTargetIndices]);
 
   return (
     <group>
@@ -108,7 +110,15 @@ export function GraphTree3DScene({
             {e.state === 'active' && <ActiveEdgeSpark from={geo.trimmedStart} to={geo.trimmedEnd} />}
             {label && (
               <Billboard position={[geo.labelPos.x, geo.labelPos.y + 0.26, geo.labelPos.z]}>
-                <Text fontSize={0.26} color={palette.ink} anchorX="center" anchorY="middle">
+                <Text
+                  fontSize={0.26}
+                  color={palette.ink}
+                  anchorX="center"
+                  anchorY="middle"
+                  renderOrder={10}
+                  material-depthTest={false}
+                  material-depthWrite={false}
+                >
                   {label}
                 </Text>
               </Billboard>
@@ -152,13 +162,29 @@ export function GraphTree3DScene({
             </mesh>
             {showRing && <PulseRing pos={[0, 0, 0]} color={mat.color} />}
             <Billboard position={[0, 0.65, 0]}>
-              <Text fontSize={0.34} color={palette.ink} anchorX="center" anchorY="middle">
+              <Text
+                fontSize={0.34}
+                color={palette.ink}
+                anchorX="center"
+                anchorY="middle"
+                renderOrder={10}
+                material-depthTest={false}
+                material-depthWrite={false}
+              >
                 {n.label}
               </Text>
             </Billboard>
             {n.dist !== undefined && (
               <Billboard position={[0, -0.62, 0]}>
-                <Text fontSize={0.24} color={palette.colors.pivot.color} anchorX="center" anchorY="middle">
+                <Text
+                  fontSize={0.24}
+                  color={palette.colors.pivot.color}
+                  anchorX="center"
+                  anchorY="middle"
+                  renderOrder={10}
+                  material-depthTest={false}
+                  material-depthWrite={false}
+                >
                   {String(n.dist)}
                 </Text>
               </Billboard>

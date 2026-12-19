@@ -1,4 +1,4 @@
-import { MatrixVisualState, StepFrame } from '../../types/algorithm';
+import { GraphEdge, GraphNode, GraphVisualState, MatrixVisualState, StepFrame } from '../../types/algorithm';
 import { pushFrame } from '../helpers';
 import { makeGraphFrame } from '../graphs/graphPresets';
 
@@ -175,6 +175,26 @@ export function generateKnapsackBranchAndBound(): StepFrame[] {
   let maxProfit = 0;
   let comparisons = 0;
 
+  interface BnBTreeNode {
+    id: string;
+    label: string;
+    depth: number;
+    slot: number; // horizontal position in [0..1]
+    dist: string;
+    role: 'default' | 'pivot' | 'reject' | 'done';
+  }
+  interface BnBTreeEdge {
+    id: string;
+    from: string;
+    to: string;
+    label: string;
+    state?: 'idle' | 'active' | 'path' | 'reject';
+  }
+
+  const treeNodes: BnBTreeNode[] = [];
+  const treeEdges: BnBTreeEdge[] = [];
+  let nodeSeq = 0;
+
   const bound = (idx: number, curW: number, curV: number): number => {
     if (curW >= W) return 0;
     let b = curV;
@@ -191,8 +211,57 @@ export function generateKnapsackBranchAndBound(): StepFrame[] {
     return +b.toFixed(1);
   };
 
-  const snap = (status: 'active' | 'reject' | 'done', narration: string, codeTag: string) => {
+  const buildTreeSnapshot = (): GraphVisualState => {
+    const maxDepth = Math.max(1, ...treeNodes.map((n) => n.depth));
+    const nodes: GraphNode[] = treeNodes.map((n) => ({
+      id: n.id,
+      label: n.label,
+      x: Math.round((8 + n.slot * 84) * 100) / 100,
+      y: Math.round((12 + (n.depth / maxDepth) * 76) * 100) / 100,
+      z: n.role === 'done' ? 0.85 : n.role === 'pivot' ? 0.45 : n.role === 'reject' ? -0.45 : 0,
+      dist: n.dist,
+      colorGroup: n.role === 'done' ? 3 : n.role === 'pivot' ? 2 : n.role === 'reject' ? 0 : 1,
+    }));
+    const edges: GraphEdge[] = treeEdges.map((e) => ({
+      id: e.id,
+      from: e.from,
+      to: e.to,
+      directed: true,
+      weight: undefined,
+      state: e.state,
+    }));
+    // Encode edge labels via node id lookup inside BnBTree3DScene (keeping GraphEdge weight numeric)
+    return {
+      kind: 'graph',
+      nodes,
+      edges,
+      frontier: treeEdges.map((e) => `${e.id}:${e.label}`),
+      frontierLabel: 'Branch Labels',
+    };
+  };
+
+  const rootNode: BnBTreeNode = {
+    id: 'bnb-0',
+    label: 'Root',
+    depth: 0,
+    slot: 0.5,
+    dist: `v=0 w=0 UB=${bound(0, 0, 0)}`,
+    role: 'pivot',
+  };
+  treeNodes.push(rootNode);
+
+  const snap = (
+    status: 'active' | 'reject' | 'done',
+    narration: string,
+    codeTag: string,
+    focusNodeId?: string
+  ) => {
     const rows = Math.max(1, logRows.length);
+    const activeIds = status === 'active' && focusNodeId ? [focusNodeId] : [];
+    const pivotIds = treeNodes.filter((n) => n.role === 'pivot').map((n) => n.id);
+    const rejectIds = treeNodes.filter((n) => n.role === 'reject').map((n) => n.id);
+    const doneIds = treeNodes.filter((n) => n.role === 'done').map((n) => n.id);
+
     const state: MatrixVisualState = {
       kind: 'matrix',
       mode: 'dp',
@@ -203,60 +272,107 @@ export function generateKnapsackBranchAndBound(): StepFrame[] {
       activeCell: status === 'active' ? [rows - 1, 4] : undefined,
       rejectCells: status === 'reject' ? [[rows - 1, 4]] : undefined,
       doneCells: status === 'done' ? [[rows - 1, 4]] : undefined,
+      treeSnapshot: buildTreeSnapshot(),
     };
     pushFrame(frames, {
       state,
-      activeIndices: [],
-      pivotOrTargetIndices: [],
-      swapOrRejectIndices: [],
-      doneIndices: [],
+      activeIndices: activeIds,
+      pivotOrTargetIndices: pivotIds,
+      swapOrRejectIndices: rejectIds,
+      doneIndices: doneIds,
       narration,
       codeTag,
       metrics: { comparisons, writes: maxProfit, auxSpace: 'O(n)' },
     });
   };
 
-  snap('active', `0/1 Knapsack Branch & Bound (W=${W}). Items sorted by V/W ratio.`, 'init');
+  snap('active', `0/1 Knapsack Branch & Bound (W=${W}). Items sorted by V/W ratio.`, 'init', rootNode.id);
 
-  function dfs(idx: number, w: number, v: number, taken: string[]) {
+  function addChild(
+    parent: BnBTreeNode,
+    side: 'left' | 'right',
+    label: string,
+    edgeLabel: string,
+    dist: string,
+    role: BnBTreeNode['role']
+  ): BnBTreeNode {
+    nodeSeq++;
+    const span = 0.5 / Math.pow(2, parent.depth + 1);
+    const slot = Math.max(0.03, Math.min(0.97, parent.slot + (side === 'left' ? -span : span)));
+    const child: BnBTreeNode = {
+      id: `bnb-${nodeSeq}`,
+      label,
+      depth: parent.depth + 1,
+      slot,
+      dist,
+      role,
+    };
+    treeNodes.push(child);
+    treeEdges.push({
+      id: `${parent.id}-${child.id}`,
+      from: parent.id,
+      to: child.id,
+      label: edgeLabel,
+      state: role === 'done' ? 'path' : role === 'reject' ? 'reject' : 'active',
+    });
+    return child;
+  }
+
+  function markPathDone(nodeId: string) {
+    const node = treeNodes.find((n) => n.id === nodeId);
+    if (node) node.role = 'done';
+    const incoming = treeEdges.find((e) => e.to === nodeId);
+    if (incoming) {
+      incoming.state = 'path';
+      markPathDone(incoming.from);
+    }
+  }
+
+  function dfs(idx: number, w: number, v: number, taken: string[], parent: BnBTreeNode) {
     if (w <= W && v > maxProfit) {
       maxProfit = v;
+      markPathDone(parent.id);
       logRows.push([taken.join('+') || '∅', w, v, bound(idx, w, v), `NEW BEST (${v})`]);
-      snap('done', `Best feasible profit updated to ${maxProfit} (items: ${taken.join(', ') || 'none'}).`, 'best');
+      snap('done', `Best feasible profit updated to ${maxProfit} (items: ${taken.join(', ') || 'none'}).`, 'best', parent.id);
     }
     if (idx === items.length) return;
 
     const it = items[idx];
-    // Include branch
+    // Include branch (left)
     comparisons++;
     if (w + it.w <= W) {
       const ubInc = bound(idx + 1, w + it.w, v + it.v);
       if (ubInc > maxProfit) {
+        const child = addChild(parent, 'left', `+${it.id}`, `+${it.id}`, `v=${v + it.v} w=${w + it.w} UB=${ubInc}`, 'pivot');
         logRows.push([`+${it.id}`, w + it.w, v + it.v, ubInc, 'BRANCH IN']);
-        snap('active', `Include ${it.id}: w=${w + it.w}, v=${v + it.v}, UB=${ubInc} > ${maxProfit}.`, 'branch');
-        dfs(idx + 1, w + it.w, v + it.v, [...taken, it.id]);
+        snap('active', `Include ${it.id}: w=${w + it.w}, v=${v + it.v}, UB=${ubInc} > ${maxProfit}.`, 'branch', child.id);
+        dfs(idx + 1, w + it.w, v + it.v, [...taken, it.id], child);
       } else {
+        const child = addChild(parent, 'left', `+${it.id}`, `+${it.id}`, `UB=${ubInc} (PRUNE)`, 'reject');
         logRows.push([`+${it.id}`, w + it.w, v + it.v, ubInc, 'PRUNED']);
-        snap('reject', `Prune +${it.id}: UB=${ubInc} ≤ maxProfit (${maxProfit}).`, 'prune');
+        snap('reject', `Prune +${it.id}: UB=${ubInc} ≤ maxProfit (${maxProfit}).`, 'prune', child.id);
       }
     } else {
+      const child = addChild(parent, 'left', `+${it.id}`, `+${it.id}`, `w=${w + it.w}>${W}`, 'reject');
       logRows.push([`+${it.id}`, w + it.w, v + it.v, 0, 'OVERWEIGHT']);
-      snap('reject', `Prune +${it.id}: weight ${w + it.w} > W (${W}).`, 'prune');
+      snap('reject', `Prune +${it.id}: weight ${w + it.w} > W (${W}).`, 'prune', child.id);
     }
 
-    // Exclude branch
+    // Exclude branch (right)
     comparisons++;
     const ubExc = bound(idx + 1, w, v);
     if (ubExc > maxProfit) {
+      const child = addChild(parent, 'right', `-${it.id}`, `-${it.id}`, `v=${v} w=${w} UB=${ubExc}`, 'pivot');
       logRows.push([`-${it.id}`, w, v, ubExc, 'BRANCH OUT']);
-      snap('active', `Exclude ${it.id}: w=${w}, v=${v}, UB=${ubExc} > ${maxProfit}.`, 'branch');
-      dfs(idx + 1, w, v, taken);
+      snap('active', `Exclude ${it.id}: w=${w}, v=${v}, UB=${ubExc} > ${maxProfit}.`, 'branch', child.id);
+      dfs(idx + 1, w, v, taken, child);
     } else {
+      const child = addChild(parent, 'right', `-${it.id}`, `-${it.id}`, `UB=${ubExc} (PRUNE)`, 'reject');
       logRows.push([`-${it.id}`, w, v, ubExc, 'PRUNED']);
-      snap('reject', `Prune -${it.id}: UB=${ubExc} ≤ maxProfit (${maxProfit}).`, 'prune');
+      snap('reject', `Prune -${it.id}: UB=${ubExc} ≤ maxProfit (${maxProfit}).`, 'prune', child.id);
     }
   }
 
-  dfs(0, 0, 0, []);
+  dfs(0, 0, 0, [], rootNode);
   return frames;
 }

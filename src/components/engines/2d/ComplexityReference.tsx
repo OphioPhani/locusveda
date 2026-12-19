@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useLocusStore } from '../../../store/useLocusStore';
 
 export function ComplexityReference() {
-  const [a, setA] = useState(2);
-  const [b, setB] = useState(2);
-  const [k, setK] = useState(1);
+  const a = useLocusStore((s) => s.masterA);
+  const b = useLocusStore((s) => s.masterB);
+  const k = useLocusStore((s) => s.masterK);
+  const setMasterParams = useLocusStore((s) => s.setMasterParams);
 
   const masterResult = useMemo(() => {
     const crit = Math.log(a) / Math.log(b);
@@ -64,7 +66,7 @@ export function ComplexityReference() {
               min={1}
               max={8}
               value={a}
-              onChange={(e) => setA(Number(e.target.value))}
+              onChange={(e) => setMasterParams({ masterA: Number(e.target.value) })}
               className="accent-codec-green"
             />
           </label>
@@ -75,7 +77,7 @@ export function ComplexityReference() {
               min={2}
               max={4}
               value={b}
-              onChange={(e) => setB(Number(e.target.value))}
+              onChange={(e) => setMasterParams({ masterB: Number(e.target.value) })}
               className="accent-codec-green"
             />
           </label>
@@ -87,7 +89,7 @@ export function ComplexityReference() {
               max={3}
               step={0.5}
               value={k}
-              onChange={(e) => setK(Number(e.target.value))}
+              onChange={(e) => setMasterParams({ masterK: Number(e.target.value) })}
               className="accent-codec-green"
             />
           </label>

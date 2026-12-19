@@ -23,6 +23,10 @@ export type Scene3DType =
   | 'graph-3d'
   | 'matrix-3d'
   | 'board-3d'
+  | 'tape-3d'
+  | 'greedy-3d'
+  | 'bnb-tree-3d'
+  | 'complexity-3d'
   | null;
 
 export interface ArrayVisualState {
@@ -106,6 +110,7 @@ export interface MatrixVisualState {
   rejectCells?: [number, number][];
   doneCells?: [number, number][];
   fixedCells?: [number, number][];
+  treeSnapshot?: GraphVisualState;
 }
 
 export interface ComplexityRefVisualState {

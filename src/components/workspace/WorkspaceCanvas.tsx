@@ -13,6 +13,39 @@ import { ComplexityReference } from '../engines/2d/ComplexityReference';
 
 const LazyThreeStage = React.lazy(() => import('../engines/3d/ThreeStage'));
 
+class ThreeStageErrorBoundary extends React.Component<
+  { onFallback2D: () => void; children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { onFallback2D: () => void; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || '3D Stage failed to load' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-xs">
+          <p className="text-codec-amber">3D stage recovery: {this.state.message}</p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false, message: '' });
+              this.props.onFallback2D();
+            }}
+            className="codec-btn px-3 py-1.5 text-xs"
+          >
+            Switch to 2D Canvas
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function WorkspaceCanvas() {
   const algoId = useLocusStore((s) => s.algoId);
   const frames = useLocusStore((s) => s.frames);
@@ -102,23 +135,26 @@ export function WorkspaceCanvas() {
 
       <div className="relative min-h-[340px] flex-1 overflow-hidden bg-codec-void/40">
         {show3D && meta.scene3d ? (
-          <Suspense
-            fallback={
-              <div className="flex h-full items-center justify-center text-xs tracking-[0.2em] text-codec-green">
-                INITIALIZING 3D WEBGL STAGE...
-              </div>
-            }
-          >
-            <LazyThreeStage
-              sceneType={meta.scene3d}
-              frame={frame}
-              theme={theme}
-              isTestMode={isTestMode}
-              selectedFirstIndex={selectedFirstIndex}
-              onElementClick={handleTestElementClick}
-              onFallback2D={() => setViewMode('2d')}
-            />
-          </Suspense>
+          <ThreeStageErrorBoundary key={`${algoId}-${meta.scene3d}`} onFallback2D={() => setViewMode('2d')}>
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-xs tracking-[0.2em] text-codec-green">
+                  INITIALIZING 3D WEBGL STAGE...
+                </div>
+              }
+            >
+              <LazyThreeStage
+                algoId={algoId}
+                sceneType={meta.scene3d}
+                frame={frame}
+                theme={theme}
+                isTestMode={isTestMode}
+                selectedFirstIndex={selectedFirstIndex}
+                onElementClick={handleTestElementClick}
+                onFallback2D={() => setViewMode('2d')}
+              />
+            </Suspense>
+          </ThreeStageErrorBoundary>
         ) : (
           render2D()
         )}

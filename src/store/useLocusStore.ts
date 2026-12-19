@@ -72,6 +72,11 @@ export interface LocusState extends PersistedPrefs {
   shortcutsModalOpen: boolean;
   searchFocusTick: number;
 
+  // Master Theorem params (synced across 2D & 3D)
+  masterA: number;
+  masterB: number;
+  masterK: number;
+
   // Race Mode
   raceCategory: RaceCategory;
   raceAlgoA: string;
@@ -119,6 +124,7 @@ export interface LocusState extends PersistedPrefs {
   setShortcutsModalOpen: (open: boolean) => void;
   toggleShortcutsModal: () => void;
   focusCatalogSearch: () => void;
+  setMasterParams: (partial: Partial<{ masterA: number; masterB: number; masterK: number }>) => void;
 
   // Race mode actions
   setRaceCategory: (cat: RaceCategory) => void;
@@ -195,6 +201,9 @@ export const useLocusStore = create<LocusState>((set, get) => ({
   doomWalkthroughOpen: false,
   shortcutsModalOpen: false,
   searchFocusTick: 0,
+  masterA: 2,
+  masterB: 2,
+  masterK: 1,
 
   raceCategory: initialRaceCat.id,
   raceAlgoA: initialRaceCat.defaultA,
@@ -431,6 +440,7 @@ export const useLocusStore = create<LocusState>((set, get) => ({
   setShortcutsModalOpen: (open) => set({ shortcutsModalOpen: open }),
   toggleShortcutsModal: () => set((s) => ({ shortcutsModalOpen: !s.shortcutsModalOpen })),
   focusCatalogSearch: () => set((s) => ({ searchFocusTick: s.searchFocusTick + 1, mobileTab: 'catalog' })),
+  setMasterParams: (partial) => set((s) => ({ ...s, ...partial })),
 
   setRaceCategory: (cat) => {
     const cfg = RACE_CATEGORIES.find((c) => c.id === cat) ?? RACE_CATEGORIES[0];
